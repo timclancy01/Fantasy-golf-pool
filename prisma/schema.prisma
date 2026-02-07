@@ -1,0 +1,155 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  poolsCreated Pool[]       @relation("PoolCreator")
+  memberships  PoolMember[]
+  picks        Pick[]
+}
+
+model Tournament {
+  id         String           @id @default(uuid())
+  externalId String           @unique
+  name       String
+  startDate  DateTime
+  endDate    DateTime
+  venue      String?
+  course     String?
+  status     TournamentStatus @default(UPCOMING)
+  season     Int
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+
+  pools   Pool[]
+  golfers Golfer[]
+}
+
+enum TournamentStatus {
+  UPCOMING
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+model Golfer {
+  id           String @id @default(uuid())
+  externalId   String
+  firstName    String
+  lastName     String
+  country      String?
+  worldRanking Int?
+  tier         Tier
+  tournamentId String
+
+  tournament      Tournament           @relation(fields: [tournamentId], references: [id])
+  picks           Pick[]
+  holeScores      HoleScore[]
+  tournamentScore GolferTournamentScore?
+
+  @@unique([externalId, tournamentId])
+}
+
+enum Tier {
+  A
+  B
+  C
+  D
+  E
+  F
+}
+
+model Pool {
+  id           String     @id @default(uuid())
+  name         String
+  joinCode     String     @unique
+  tournamentId String
+  status       PoolStatus @default(DRAFT)
+  createdById  String
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  tournament Tournament   @relation(fields: [tournamentId], references: [id])
+  createdBy  User         @relation("PoolCreator", fields: [createdById], references: [id])
+  members    PoolMember[]
+  picks      Pick[]
+}
+
+enum PoolStatus {
+  DRAFT
+  ACTIVE
+  COMPLETED
+}
+
+model PoolMember {
+  id       String   @id @default(uuid())
+  userId   String
+  poolId   String
+  joinedAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+  pool Pool @relation(fields: [poolId], references: [id])
+
+  @@unique([userId, poolId])
+}
+
+model Pick {
+  id       String @id @default(uuid())
+  userId   String
+  poolId   String
+  golferId String
+  tier     Tier
+
+  user   User   @relation(fields: [userId], references: [id])
+  pool   Pool   @relation(fields: [poolId], references: [id])
+  golfer Golfer @relation(fields: [golferId], references: [id])
+
+  @@unique([userId, poolId, tier])
+}
+
+model HoleScore {
+  id           String @id @default(uuid())
+  golferId     String
+  round        Int
+  holeNumber   Int
+  strokes      Int
+  par          Int
+  toPar        Int
+  updatedAt    DateTime @updatedAt
+
+  golfer Golfer @relation(fields: [golferId], references: [id])
+
+  @@unique([golferId, round, holeNumber])
+}
+
+model GolferTournamentScore {
+  id           String       @id @default(uuid())
+  golferId     String       @unique
+  totalStrokes Int          @default(0)
+  toPar        Int          @default(0)
+  position     Int?
+  currentRound Int          @default(1)
+  thru         Int          @default(0)
+  status       GolferStatus @default(ACTIVE)
+  updatedAt    DateTime     @updatedAt
+
+  golfer Golfer @relation(fields: [golferId], references: [id])
+}
+
+enum GolferStatus {
+  ACTIVE
+  CUT
+  WITHDRAWN
+  DISQUALIFIED
+}
